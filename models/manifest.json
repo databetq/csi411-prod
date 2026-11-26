@@ -1,0 +1,70 @@
+{
+  "model_version": "A0_rf_120_leaf20_seed42_refit_20261125_v2",
+  "model_family": "RandomForestRegressor A0",
+  "model_settings": {
+    "n_estimators": 120,
+    "min_samples_leaf": 20,
+    "random_state": 42
+  },
+  "features": [
+    "province",
+    "district",
+    "yield_lag_1",
+    "production_lag_1_tonnes",
+    "planted_lag_1_rai",
+    "yield_mean_prev3_kg_per_rai",
+    "production_mean_prev3_tonnes"
+  ],
+  "categorical_features": [
+    "province",
+    "district"
+  ],
+  "numeric_features": [
+    "yield_lag_1",
+    "production_lag_1_tonnes",
+    "planted_lag_1_rai",
+    "yield_mean_prev3_kg_per_rai",
+    "production_mean_prev3_tonnes"
+  ],
+  "source_data": "ML Ready 2012-2025 (post-revision dataset; retrospective)",
+  "source_data_cutoff": "2026-10-30_snapshot",
+  "forecast_issue_date": "2026-11-25",
+  "forecast_season": "2569/70",
+  "evaluation_protocol": "A0 Nested Rolling 2018-2023, 6 independent outer years",
+  "coverage": {
+    "registry_districts": 322,
+    "available_districts": 316,
+    "missing_districts": 6
+  },
+  "old_snapshot_status": "Archived; incompatible with reproduced A0 predictions. Do not mix versions.",
+  "old_snapshot_production_total_tonnes": 14482904.655310351,
+  "new_forecast_production_total_covered_tonnes": 14323544.962766517,
+  "snapshot_reproducibility_audit": {
+    "Production": {
+      "train_rows": 4078,
+      "model_file": "A0_production.joblib",
+      "old_sum": 14482904.655310351,
+      "new_sum": 14323544.962766517,
+      "mean_absolute_snapshot_change": 813.221319521527,
+      "max_absolute_snapshot_change": 6586.552633203115,
+      "model_sha256": "02294060e5480ab5efb50f9b65937bb84db358e4e93fb68a3814ebab0e619219"
+    },
+    "Yield": {
+      "train_rows": 4050,
+      "model_file": "A0_yield.joblib",
+      "old_sum": 129950.15066186702,
+      "new_sum": 129499.65516390919,
+      "mean_absolute_snapshot_change": 4.423283597325326,
+      "max_absolute_snapshot_change": 21.79937750619797,
+      "model_sha256": "5c19bb5bd80384a6a19d3d537203e3b810e3f6b4cda11e89ba57e3ebfe4c7841"
+    }
+  },
+  "sklearn_version": "1.8.0",
+  "ml_ready_sha256": "b99ebdcc069afe2fa429683fec7e3d431846a126e02b360174c1bec4f9beeed3",
+  "limitations": [
+    "Not an operational 2026-10-01 point-in-time forecast; generated 2026-11-25 from 2026-10-30 historical snapshot.",
+    "Forecast covers 316 of 322 district registry rows; totals exclude six missing districts.",
+    "Past-season revised data and incomplete district-year coverage may bias retrospective estimates.",
+    "Yield forecast and production forecast are separate regressions and are not forced to reconcile."
+  ]
+}

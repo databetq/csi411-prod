@@ -69,7 +69,7 @@ python -m pytest -q tests/
 ## Deploy
 
 1. **Render** เชื่อม repo กับ Blueprint ที่ใช้ `render.yaml` จาก root แล้วตรวจ `/api/health` บน URL ของบริการ Blueprint ตั้งเป็น Free สำหรับทดสอบ หากใช้เดโมที่ต้องพร้อมตอบทันทีหรือใช้งานประจำ ให้เลือก instance ที่ตรงกับเวลาตอบสนองและหน่วยความจำที่ทดสอบได้
-2. **Vercel** ตั้ง Root Directory เป็น `frontend` และใส่ `RICE_API_ORIGIN` เป็น URL ต้นทาง HTTPS ของ Render เช่น `https://<ชื่อบริการ>.onrender.com` โดยตัด `/api` ออก ตั้งค่าให้ทั้ง Preview และ Production ที่จะใช้งาน จากนั้นตรวจ `/api/health` ผ่านโดเมน Vercel
+2. **Vercel** ตั้ง Root Directory เป็น `frontend` แล้ว deploy โดยใช้ rewrite ใน `frontend/vercel.json` ซึ่งชี้ไปที่ `https://rice-ne-api.onrender.com` หากเปลี่ยนบริการ Render ให้แก้โดเมนใน `destination` แล้ว deploy ใหม่ จากนั้นตรวจ `/api/health` ผ่านโดเมน Vercel
 3. **R2** สร้าง bucket ส่วนตัว แล้วตั้ง `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` และ `R2_SECRET_ACCESS_KEY` ในเครื่องหรือระบบที่ใช้เผยแพร่ข้อมูล ใช้ token ที่เขียนได้กับขั้นตอน publish และใช้ token อ่านอย่างเดียวบน Render เก็บ credentials ฝั่งเซิร์ฟเวอร์
 
 ### เผยแพร่ชุดข้อมูล

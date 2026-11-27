@@ -1,0 +1,3 @@
+outputs/forecast_2026_A0_reproducible.csv text eol=lf
+outputs/nested_summary_A0_A3.csv text eol=lf
+run_mac_linux.sh text eol=lf

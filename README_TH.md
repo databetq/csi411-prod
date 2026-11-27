@@ -1,6 +1,6 @@
 # Rice NE Intelligence — Dashboard v4 (แนวโน้ม Yield + Baseline + Model Features)
 
-**เวอร์ชัน 25 พฤศจิกายน 2569** · แสดงข้อมูลข้าวนาปีภาคตะวันออกเฉียงเหนือด้วย React (แบบ Offline Bundle), FastAPI, SQLite และโมเดล A0 Random Forest ที่บันทึกไว้
+แสดงข้อมูลข้าวนาปีภาคตะวันออกเฉียงเหนือด้วย React + Vite, FastAPI, SQLite และโมเดล A0 Random Forest ที่บันทึกไว้
 
 ## สิ่งที่เพิ่มใน v4
 
@@ -23,7 +23,7 @@
 
 ## รายการสิ่งที่เคยปรับใน v3
 
-1. เปลี่ยนสัญลักษณ์และ emoji ในเมนู/การ์ด/ปุ่มให้เป็น **ไอคอน SVG ของ Lucide ที่รวมไว้ในโปรเจกต์** (`frontend/assets/icons.js`) ไม่ต้องโหลดไอคอนจากอินเทอร์เน็ต และไม่มีไฟล์ฟอนต์เพิ่มเติม
+1. เปลี่ยนสัญลักษณ์และ emoji ในเมนู/การ์ด/ปุ่มให้เป็น **ไอคอน SVG ของ Lucide ที่รวมไว้ในโปรเจกต์** (`frontend/src/icons.jsx`) ไม่ต้องโหลดไอคอนจากอินเทอร์เน็ต และไม่มีไฟล์ฟอนต์เพิ่มเติม
 2. แก้หน่วยของผลผลิต: ระดับทั้งภาคแสดง **14.32 ล้านตัน**; จังหวัดหนองคายแสดง **229,697 ตัน** ไม่แสดง “0.23 ล้าน / ล้านตัน” ซ้ำกัน
 3. เปลี่ยนคำว่า Coverage เป็น **สัดส่วนอำเภอที่มีคำพยากรณ์** พร้อมอธิบายสูตรและจำนวนอำเภอตาม *จังหวัดที่เลือก* เช่น หนองคาย 9/9 = 100% และทั้งภาค 316/322 = 98.1% ซึ่ง **ไม่ใช่ค่าความแม่นยำโมเดล**
 4. ปรับภาษาไทยให้กระชับ เข้าใจง่ายขึ้น รวมทั้งชื่อหัวข้อ ปุ่ม สถานะ และข้อความประกอบ
@@ -34,18 +34,22 @@
 
 ## เปิดใช้งานบน Windows
 
-แตก ZIP แล้วเปิด Terminal ที่โฟลเดอร์ของโปรเจกต์ (ภายในมี `backend/`, `frontend/`, `models/`, `requirements.txt`) แล้วใช้คำสั่ง:
+ใช้ Python 3.11 ขึ้นไป ติดตั้ง dependencies จาก root ของ repo แล้ว build หน้าเว็บหนึ่งครั้งด้วย Node 22.12 ขึ้นไปในสาย 22.x
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+cd frontend
+npm ci
+npm run build
+cd ..
+python -m uvicorn backend.local:app --host 127.0.0.1 --port 8000
 ```
 
 เปิดเว็บ **http://127.0.0.1:8000** และตรวจ API ที่ **http://127.0.0.1:8000/docs**
 
-หรือดับเบิลคลิก `run_windows.bat` (ต้องติดตั้ง Python และ dependencies ก่อน)
+เมื่อมี `frontend/dist` แล้ว ดับเบิลคลิก `run_windows.bat` หรือรัน `bash run_mac_linux.sh` ได้ หากส่งเดโมเป็น ZIP ให้แนบ `frontend/dist` ไปด้วย ผู้รับใช้ Python กับ dependencies เพื่อเปิดเดโมได้
 
-ระบบเสิร์ฟ React แบบ bundle จาก FastAPI จึงไม่ต้องติดตั้ง npm และไม่ต้องต่ออินเทอร์เน็ตเพื่อโหลดไอคอน
+ตอนพัฒนาให้เปิดสอง Terminal รัน `python -m uvicorn backend.app:app --reload` จาก root และ `npm run dev` จาก `frontend/` แล้วเปิด URL ที่ Vite แสดง ค่าเริ่มต้นของ Vite จะส่ง `/api` ไปที่ `http://127.0.0.1:8000`
 
 ## ทดลองการโต้ตอบ
 
@@ -60,7 +64,29 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q tests/
 ```
 
-ถ้าติดตั้ง Playwright พร้อม Chromium แล้วสามารถรัน `python tests/browser_smoke.py` (โหมดทดสอบเบราว์เซอร์จำลองการเชื่อม API โดยตอบข้อมูลจาก FastAPI ของโปรเจกต์จริง) การตรวจในสภาพแวดล้อมพัฒนารวมทั้งทดสอบ API ผ่าน และไม่พบ JavaScript Error
+สำหรับ browser smoke test ติดตั้ง `python -m pip install playwright` แล้วรัน `python -m playwright install chromium --no-shell` เปิด production build ผ่าน `backend.local:app` แล้วรัน `python tests/browser_smoke.py` หรือใช้ `--url https://<frontend-host>` เพื่อทดสอบ deploy จริง
+
+## Deploy
+
+1. **Render** เชื่อม repo กับ Blueprint ที่ใช้ `render.yaml` จาก root แล้วตรวจ `/api/health` บน URL ของบริการ Blueprint ตั้งเป็น Free สำหรับทดสอบ หากใช้เดโมที่ต้องพร้อมตอบทันทีหรือใช้งานประจำ ให้เลือก instance ที่ตรงกับเวลาตอบสนองและหน่วยความจำที่ทดสอบได้
+2. **Vercel** ตั้ง Root Directory เป็น `frontend` และใส่ `RICE_API_ORIGIN` เป็น URL ต้นทาง HTTPS ของ Render เช่น `https://<ชื่อบริการ>.onrender.com` โดยตัด `/api` ออก ตั้งค่าให้ทั้ง Preview และ Production ที่จะใช้งาน จากนั้นตรวจ `/api/health` ผ่านโดเมน Vercel
+3. **R2** สร้าง bucket ส่วนตัว แล้วตั้ง `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` และ `R2_SECRET_ACCESS_KEY` ในเครื่องหรือระบบที่ใช้เผยแพร่ข้อมูล ใช้ token ที่เขียนได้กับขั้นตอน publish และใช้ token อ่านอย่างเดียวบน Render เก็บ credentials ฝั่งเซิร์ฟเวอร์
+
+### เผยแพร่ชุดข้อมูล
+
+สำหรับ SQLite และโมเดลที่มีอยู่ รัน `python -m backend.r2 publish-exports` จาก root ก่อนเพิ่มตัวแปร R2 ทั้งสี่ตัวบน Render เมื่อเซ็ต `R2_BUCKET` แล้ว API จะส่งลิงก์ R2 อายุ 5 นาทีสำหรับ CSV พยากรณ์และ nested metrics ค่าเริ่มต้นที่ไม่มี `R2_BUCKET` จะดาวน์โหลดไฟล์ที่มากับ API ได้
+
+เมื่ออัปเดต CSV ต้นทาง ให้เลือกชื่อรุ่นใหม่ เช่น `2026-11-25-v1` แล้วรัน
+
+```text
+python -m backend.r2 publish-sources 2026-11-25-v1
+python -m backend.prepare_data --source-release 2026-11-25-v1
+python -m backend.r2 publish-exports
+```
+
+รันการเตรียมข้อมูลใน checkout สำหรับสร้างชุด deploy แล้วตรวจผลทดสอบก่อน commit SQLite, โมเดล, manifest และไฟล์ output พร้อมกัน ขั้นตอน publish ตรวจ checksum และสามารถรันซ้ำได้กับไฟล์เดิม เก็บไฟล์ R2 รุ่นก่อนเพื่อให้ API ที่ rollback ยังดาวน์โหลดได้ การฝึกโมเดลและสร้าง snapshot ทำในขั้นตอนเตรียมข้อมูล ส่วน Render ใช้ชุดที่ build แล้ว
+
+ดูขอบเขตและเกณฑ์ตรวจรับเพิ่มเติมใน [แผน deploy](DEPLOYMENT_PLAN_TH.md)
 
 ## ข้อจำกัดสำคัญ
 
@@ -69,7 +95,7 @@ python -m pytest -q tests/
 - ผลการประเมิน Nested Rolling (2018–2023) เป็นการประเมินย้อนหลัง; ตัวเลือก A1–A3 ในหน้าเปรียบเทียบ **ไม่ใช่ตัวโมเดลที่ใช้ทำนายปี 2569/70**
 - หน้าแผนที่เมื่อเลือกจังหวัดยังเห็นขอบเขตอำเภอของพื้นที่ศึกษา แต่ส่วนที่อยู่นอกตัวกรองจะแสดงเป็นสีเทา
 
-โครงสร้างไฟล์: `backend/app.py` (API), `backend/rice_ne.sqlite3` (ฐานข้อมูล), `frontend/assets/app.js` (UI), `frontend/assets/icons.js` (ไอคอน), `models/*.joblib` (A0), `outputs/` (Forecast + ภาพตัวอย่าง) และ `tests/` (ตรวจสอบระบบ)
+โครงสร้างหลักประกอบด้วย `backend/app.py` สำหรับ API, `backend/rice_ne.sqlite3` สำหรับฐานข้อมูล, `frontend/src/` สำหรับ UI, `models/` สำหรับโมเดลและ manifest, `outputs/` สำหรับไฟล์พยากรณ์ และ `tests/` สำหรับทดสอบระบบ
 
 ## หมายเหตุสำหรับโค้ดและข้อมูล (v4)
 

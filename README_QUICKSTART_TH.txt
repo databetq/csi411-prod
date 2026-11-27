@@ -1,9 +1,15 @@
-Rice NE Dashboard v3
+Rice NE Dashboard
 
 1) แตก ZIP
 2) เปิด Terminal ในโฟลเดอร์โปรเจกต์
-3) python -m pip install -r requirements.txt
-4) python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
-5) เปิด http://127.0.0.1:8000
+3) ติดตั้ง dependencies ด้วย Python 3.11 ขึ้นไป
+   python -m pip install -r requirements.txt
+4) หาก ZIP ยังไม่มี frontend/dist ให้ build ด้วย Node 22.12 ขึ้นไปในสาย 22.x
+   cd frontend
+   npm ci
+   npm run build
+   cd ..
+5) ดับเบิลคลิก run_windows.bat หรือรัน bash run_mac_linux.sh
+6) เปิด http://127.0.0.1:8000
 
-เปลี่ยนจาก v2: ใช้ไอคอน Lucide, ปรับภาษาและหน่วย, อธิบายความครบถ้วนรายจังหวัด, แก้ Model A0-A3 Dropdown ให้ข้อมูลเปลี่ยนจริง
+ดูขั้นตอน deploy บน Vercel, Render และ Cloudflare R2 ใน README_TH.md

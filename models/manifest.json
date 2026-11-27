@@ -66,5 +66,16 @@
     "Forecast covers 316 of 322 district registry rows; totals exclude six missing districts.",
     "Past-season revised data and incomplete district-year coverage may bias retrospective estimates.",
     "Yield forecast and production forecast are separate regressions and are not forced to reconcile."
-  ]
+  ],
+  "data_release": {
+    "id": "f80278ec58584cddaf72bbb8cd925b6bd579a8f85ab5ec551de2d6a3519b96f1",
+    "source_release": null,
+    "sha256": {
+      "outputs/forecast_2026_A0_reproducible.csv": "a2662075a4b2229327a5c8306c1aa96d468f058a7b8bd09b6c2ef861a7f1cf2b",
+      "outputs/nested_summary_A0_A3.csv": "1c37745b9e7030e02f4d1b17cb44bd9a686d445d3c1b941a752e3cac027aed85",
+      "backend/rice_ne.sqlite3": "b175e20fece0821a1aa208cfa169cf23c1e6df58a791fb379b6f2147600f26c2",
+      "models/A0_production.joblib": "02294060e5480ab5efb50f9b65937bb84db358e4e93fb68a3814ebab0e619219",
+      "models/A0_yield.joblib": "5c19bb5bd80384a6a19d3d537203e3b810e3f6b4cda11e89ba57e3ebfe4c7841"
+    }
+  }
 }

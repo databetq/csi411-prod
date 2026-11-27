@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: rice-ne-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m uvicorn backend.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.18"
+    buildFilter:
+      paths:
+        - backend/**
+        - models/**
+        - outputs/forecast_2026_A0_reproducible.csv
+        - outputs/nested_summary_A0_A3.csv
+        - requirements.txt
+        - render.yaml

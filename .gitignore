@@ -4,3 +4,10 @@ __pycache__/
 *.pyc
 .DS_Store
 *.log
+node_modules/
+frontend/dist/
+.vercel/
+.env
+.env.local
+.rice-release-*/
+/friend_code/

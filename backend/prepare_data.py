@@ -1,15 +1,15 @@
 """Rebuild auditable A0 model artifacts, year-2026 predictions and SQLite database.
 
 Run from project root: python backend/prepare_data.py
-Uses only packaged data_sources. Does not use target-year labels or quality flags as predictors.
+Uses packaged data_sources by default, or a versioned R2 snapshot via --source-release. Does not use target-year labels or quality flags as predictors.
 """
 from __future__ import annotations
+import argparse
 import json
 import sqlite3
-import zipfile
-import hashlib
+from contextlib import closing
 from pathlib import Path
-from datetime import date
+from tempfile import TemporaryDirectory
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
@@ -20,15 +20,13 @@ from sklearn.preprocessing import OneHotEncoder
 from joblib import dump, load
 from sklearn import __version__ as sklearn_version
 try:
+    from .artifacts import DB, MANIFEST, NESTED_METRICS_CSV, ROOT, data_release, file_sha256
     from .baseline import make_baseline_frames
 except ImportError:
+    from artifacts import DB, MANIFEST, NESTED_METRICS_CSV, ROOT, data_release, file_sha256
     from baseline import make_baseline_frames
 
-ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / 'data_sources'
-MODELS = ROOT / 'models'
-OUTPUTS = ROOT / 'outputs'
-DB = ROOT / 'backend' / 'rice_ne.sqlite3'
 MODEL_VERSION = 'A0_rf_120_leaf20_seed42_refit_20261125_v2'
 FORECAST_ISSUE_DATE = '2026-11-25'
 CAT_FEATURES = ['province', 'district']
@@ -52,23 +50,19 @@ def make_a0():
                                random_state=42, n_jobs=-1)
     return Pipeline([('prep', prep), ('reg', rf)])
 
-def file_sha256(path):
-    dig = hashlib.sha256()
-    with open(path, 'rb') as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b''):
-            dig.update(chunk)
-    return dig.hexdigest()
-
-def create():
-    MODELS.mkdir(exist_ok=True)
-    OUTPUTS.mkdir(exist_ok=True)
-    df = pd.read_csv(DATA / 'ml_ready_all_rows.csv')
-    prior = pd.read_csv(DATA / 'forecast_2026_district_previous_snapshot.csv')
-    obs = pd.read_csv(DATA / 'district_observed_clean.csv')
-    chirps = pd.read_csv(DATA / 'rice_with_chirps.csv')
-    allpred = pd.read_csv(DATA / 'nested_predictions_A0_A3.csv')
-    summary = pd.read_csv(DATA / 'nested_summary_A0_A3.csv')
-    fold = pd.read_csv(DATA / 'nested_metrics_by_year_A0_A3.csv')
+def build(data, output_root, source_release):
+    models = output_root / 'models'
+    outputs = output_root / 'outputs'
+    database = output_root / DB.relative_to(ROOT)
+    for directory in (models, outputs, database.parent):
+        directory.mkdir()
+    df = pd.read_csv(data / 'ml_ready_all_rows.csv')
+    prior = pd.read_csv(data / 'forecast_2026_district_previous_snapshot.csv')
+    obs = pd.read_csv(data / 'district_observed_clean.csv')
+    chirps = pd.read_csv(data / 'rice_with_chirps.csv')
+    allpred = pd.read_csv(data / 'nested_predictions_A0_A3.csv')
+    summary = pd.read_csv(data / 'nested_summary_A0_A3.csv')
+    fold = pd.read_csv(data / 'nested_metrics_by_year_A0_A3.csv')
     assert len(df) == 4461 and len(prior) == 322 and len(obs) == 4461
     assert not df.duplicated(['district_key','year_ce_start']).any()
     assert (df['year_ce_start'].between(2012, 2025)).all()
@@ -80,7 +74,7 @@ def create():
         assert (train['year_ce_start'] <= 2025).all()
         mdl = make_a0()
         mdl.fit(train[FEATURES], train[target].astype(float))
-        mpath = MODELS / f'A0_{name.lower()}.joblib'
+        mpath = models / f'A0_{name.lower()}.joblib'
         dump(mdl, mpath, compress=3)
         eligible26 = prior['2025_source_present'].fillna(False).astype(bool)
         pred = np.maximum(0, mdl.predict(prior.loc[eligible26, FEATURES]))
@@ -104,8 +98,12 @@ def create():
     new_forecast['forecast_issue_date'] = FORECAST_ISSUE_DATE
     new_forecast['model_version'] = MODEL_VERSION
     new_forecast['source_data_cutoff'] = '2026-10-30_snapshot'
-    new_forecast.to_csv(OUTPUTS / 'forecast_2026_A0_reproducible.csv', index=False, encoding='utf-8-sig')
-    prior.to_csv(OUTPUTS / 'forecast_2026_previous_snapshot_ARCHIVE.csv', index=False, encoding='utf-8-sig')
+    new_forecast.to_csv(outputs / 'forecast_2026_A0_reproducible.csv', index=False,
+                        encoding='utf-8-sig', lineterminator='\n')
+    (outputs / NESTED_METRICS_CSV.name).write_bytes(
+        (data / NESTED_METRICS_CSV.name).read_bytes().replace(b'\r\n', b'\n')
+    )
+    prior.to_csv(outputs / 'forecast_2026_previous_snapshot_ARCHIVE.csv', index=False, encoding='utf-8-sig')
     registry = len(prior)
     available = int((new_forecast['forecast_status'] == 'forecast_available').sum())
     assert registry == 322 and available == 316
@@ -135,8 +133,8 @@ def create():
     # Baseline predictions are generated on the exact same held-out rows as A0-A3.
     # Recalculate from ML-ready lag-one features, never from the target-year labels.
     base_pred, base_summary, base_yearly = make_baseline_frames(df, allpred)
-    base_pred.to_csv(OUTPUTS/'baseline_predictions_2018_2023.csv',index=False,encoding='utf-8-sig')
-    base_summary.to_csv(OUTPUTS/'baseline_summary_2018_2023.csv',index=False,encoding='utf-8-sig')
+    base_pred.to_csv(outputs/'baseline_predictions_2018_2023.csv',index=False,encoding='utf-8-sig')
+    base_summary.to_csv(outputs/'baseline_summary_2018_2023.csv',index=False,encoding='utf-8-sig')
     allpred = pd.concat([allpred,base_pred],ignore_index=True)
     summary = pd.concat([summary,base_summary],ignore_index=True)
     fold = pd.concat([fold,base_yearly],ignore_index=True)
@@ -144,22 +142,20 @@ def create():
     compare.columns = [c.lower() for c in compare.columns]
     score = summary.copy()
     year_metrics = fold.copy()
-    if DB.exists(): DB.unlink()
-    con = sqlite3.connect(DB)
-    for table, data in [('observed',obs_sql),('weather',wx),('forecast2026',forecast_sql),
-                        ('model_predictions',compare),('model_summary',score),('model_yearly',year_metrics)]:
-        data.to_sql(table, con, if_exists='replace', index=False)
-    con.executescript('''
-        CREATE INDEX idx_obs_yearprov ON observed (year, province);
-        CREATE INDEX idx_obs_district ON observed (district_key, year);
-        CREATE INDEX idx_wx_yearprov ON weather (year, province);
-        CREATE INDEX idx_forecast_prov ON forecast2026 (province, status);
-        CREATE UNIQUE INDEX idx_forecast_key ON forecast2026 (district_key);
-        CREATE INDEX idx_preds_target_year ON model_predictions (target, variant, year);
-        CREATE INDEX idx_preds_location ON model_predictions (district_key, year);
-    ''')
-    con.commit()
-    con.close()
+    with closing(sqlite3.connect(database)) as con:
+        for table, frame in [('observed',obs_sql),('weather',wx),('forecast2026',forecast_sql),
+                            ('model_predictions',compare),('model_summary',score),('model_yearly',year_metrics)]:
+            frame.to_sql(table, con, if_exists='replace', index=False)
+        con.executescript('''
+            CREATE INDEX idx_obs_yearprov ON observed (year, province);
+            CREATE INDEX idx_obs_district ON observed (district_key, year);
+            CREATE INDEX idx_wx_yearprov ON weather (year, province);
+            CREATE INDEX idx_forecast_prov ON forecast2026 (province, status);
+            CREATE UNIQUE INDEX idx_forecast_key ON forecast2026 (district_key);
+            CREATE INDEX idx_preds_target_year ON model_predictions (target, variant, year);
+            CREATE INDEX idx_preds_location ON model_predictions (district_key, year);
+        ''')
+        con.commit()
     manifest = {
         'model_version': MODEL_VERSION,
         'model_family':'RandomForestRegressor A0',
@@ -177,7 +173,8 @@ def create():
         'new_forecast_production_total_covered_tonnes': audits['Production']['new_sum'],
         'snapshot_reproducibility_audit': audits,
         'sklearn_version':sklearn_version,
-        'ml_ready_sha256':file_sha256(DATA/'ml_ready_all_rows.csv'),
+        'ml_ready_sha256':file_sha256(data/'ml_ready_all_rows.csv'),
+        'data_release':data_release(source_release, output_root),
         'limitations': [
           'Not an operational 2026-10-01 point-in-time forecast; generated 2026-11-25 from 2026-10-30 historical snapshot.',
           'Forecast covers 316 of 322 district registry rows; totals exclude six missing districts.',
@@ -185,10 +182,36 @@ def create():
           'Yield forecast and production forecast are separate regressions and are not forced to reconcile.',
         ],
     }
-    (MODELS/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')
+    (models/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')
     return manifest
 
+def create(source_release=None):
+    with TemporaryDirectory(prefix=".rice-release-", dir=ROOT) as temp:
+        staging = Path(temp)
+        data = DATA
+        if source_release:
+            from backend.r2 import download_sources
+
+            data = staging / "data_sources"
+            data.mkdir()
+            download_sources(source_release, data)
+        manifest = build(data, staging, source_release)
+        for directory in ("outputs", "models", "backend"):
+            target = ROOT / directory
+            target.mkdir(exist_ok=True)
+            for path in (staging / directory).iterdir():
+                if path.name != MANIFEST.name:
+                    path.replace(target / path.name)
+        (staging / MANIFEST.relative_to(ROOT)).replace(MANIFEST)
+        return manifest
+
+
 if __name__=='__main__':
-    m=create()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-release", help="Download this source snapshot from R2 before building.")
+    args = parser.parse_args()
+    if args.source_release and not __package__:
+        parser.error("Use python -m backend.prepare_data --source-release RELEASE")
+    m=create(args.source_release)
     print('Created database',DB,'size:',DB.stat().st_size)
     print('Total:',m['new_forecast_production_total_covered_tonnes'])

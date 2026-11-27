@@ -11,14 +11,12 @@ from backend.app import app
 client = TestClient(app)
 
 
-def test_assets_and_openapi():
-    assert client.get('/').status_code==200
-    assert 'RICE NE' not in client.get('/').text or 'Rice NE Intelligence' in client.get('/').text
-    for path in ['/assets/app.js','/assets/styles.css','/assets/react.production.min.js',
-                 '/assets/react-dom.production.min.js','/assets/districts_simplified.geojson']:
-        assert client.get(path).status_code==200, path
+def test_standalone_api_and_openapi():
+    assert client.get('/').status_code==404
     assert client.get('/docs').status_code==200
-    assert client.get('/api/health').json()['db_records']==4461
+    health = client.get('/api/health').json()
+    assert health['db_records']==4461
+    assert len(health['data_release'])==64
 
 
 def test_filters_and_observed():
@@ -94,12 +92,6 @@ def test_weather_quality():
     assert quality['rows_total']==4461
     assert quality['missing_yield']==32
     assert quality['flagged_rows']==308
-
-
-def test_frontend_syntax():
-    import subprocess
-    result=subprocess.run(['node','--check',str(ROOT/'frontend/assets/app.js')],capture_output=True,text=True)
-    assert result.returncode==0,result.stderr
 
 
 def test_baseline_same_rows_and_export():

@@ -1,43 +1,39 @@
 """FastAPI + SQLite REST interface for an auditable Thai rice NE A0 dashboard."""
 from __future__ import annotations
 import json
+import os
 import sqlite3
+from contextlib import closing
 from functools import lru_cache
-from pathlib import Path
 from typing import Optional
 
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, RedirectResponse
 from joblib import load
+from .artifacts import DB, FORECAST_CSV, MANIFEST, NESTED_METRICS_CSV, ROOT
+from .r2 import signed_download
 
-ROOT = Path(__file__).resolve().parent.parent
-DB = ROOT / 'backend' / 'rice_ne.sqlite3'
-FRONTEND = ROOT / 'frontend'
-MANIFEST = ROOT / 'models' / 'manifest.json'
-FORECAST_CSV = ROOT / 'outputs' / 'forecast_2026_A0_reproducible.csv'
 app = FastAPI(title='Rice NE Intelligence — A0', version='4.0.0',
               description='Historical rice production (2012–2025), A0 nested validation, and the reproducible 2026 forecast.')
-app.mount('/assets', StaticFiles(directory=FRONTEND / 'assets'), name='assets')
 
 
 def db():
     if not DB.is_file():
         raise HTTPException(503, 'Database missing. Run python backend/prepare_data.py first.')
-    conn = sqlite3.connect(DB)
+    conn = sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def rows(sql, args=()):
-    with db() as conn:
+    with closing(db()) as conn:
         return [dict(r) for r in conn.execute(sql, args).fetchall()]
 
 
 def row(sql, args=()):
-    with db() as conn:
+    with closing(db()) as conn:
         result = conn.execute(sql, args).fetchone()
         return dict(result) if result else None
 
@@ -55,16 +51,13 @@ def manifest():
     return json.loads(MANIFEST.read_text(encoding='utf-8'))
 
 
-@app.get('/')
-def index():
-    return FileResponse(FRONTEND/'index.html',media_type='text/html')
-
-
 @app.get('/api/health')
 def health():
     chk=row('SELECT COUNT(*) as n FROM observed')
+    release = manifest()
     return {'status':'ok','service':'rice-ne-a0-fullstack','db_records':chk['n'],
-            'model_version':manifest()['model_version']}
+            'model_version':release['model_version'],
+            'data_release':release.get('data_release', {}).get('id')}
 
 
 @app.get('/api/meta')
@@ -305,12 +298,22 @@ def get_manifest():
 
 @app.get('/api/export/forecast2026.csv')
 def export_forecast():
-    return FileResponse(FORECAST_CSV,filename='forecast_2026_A0_reproducible.csv',media_type='text/csv')
+    return csv_export(FORECAST_CSV)
 
 
 @app.get('/api/export/nested-metrics.csv')
 def export_metrics():
-    return FileResponse(ROOT/'data_sources'/'nested_summary_A0_A3.csv',filename='nested_summary_A0_A3.csv',media_type='text/csv')
+    return csv_export(NESTED_METRICS_CSV)
+
+
+def csv_export(path):
+    if not os.environ.get("R2_BUCKET"):
+        return FileResponse(path, filename=path.name, media_type="text/csv")
+    try:
+        url = signed_download(path, manifest())
+    except (RuntimeError, KeyError) as error:
+        raise HTTPException(503, "CSV download is currently unavailable.") from error
+    return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
 
 
 @app.get('/api/export/model-metrics-with-baseline.csv')
